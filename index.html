@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>好運數字 Lucky Number</title>
+    <!-- 使用 Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 使用 Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @keyframes loading-progress {
+            0% { width: 0%; }
+            100% { width: 100%; }
+        }
+        .animate-loading {
+            animation: loading-progress 2.5s ease-in-out forwards;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(251, 191, 36, 0.3);
+            border-radius: 10px;
+        }
+        body {
+            -webkit-tap-highlight-color: transparent;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 flex justify-center">
+
+    <div id="app" class="w-full max-w-md bg-slate-50 min-h-screen shadow-2xl flex flex-col relative overflow-hidden">
+        <!-- 內容將由 JS 動態生成 -->
+    </div>
+
+    <script>
+        // --- 資料設定 ---
+        const translations = {
+            zh: {
+                title: "好運數字",
+                subtitle: "數字能量學分析與精準破解",
+                inputPlaceholder: "輸入號碼 (身分證/手機/車牌)",
+                convert: "開始分析",
+                result: "分析結果",
+                history: "查詢歷史",
+                solution: "查看破解方案",
+                noInput: "請輸入有效號碼",
+                invalidInput: "含有非數字或字母",
+                adPlaceholder: "正在計算專屬方案...",
+                premiumFeature: "加入會員移除廣告",
+                unlockRemedy: "觀看廣告以解鎖方案",
+                remedyTitle: "建議破解方案",
+                energyNote: "先天能量是你的身分證號碼；後天能量是你的手機號碼、車牌。",
+                countUnit: "個",
+                remedyFor: "破解建議：",
+                recommendedCodes: "建議破解組合：",
+                settings: "設定",
+                version: "版本 1.0.5 (HTML)",
+                back: "返回分析",
+                stars: { '伏位': '伏位', '延年': '延年', '生氣': '生氣', '天醫': '天醫', '禍害': '禍害', '六煞': '六煞', '絕命': '絕命', '五鬼': '五鬼' }
+            },
+            en: {
+                title: "Lucky Number",
+                subtitle: "Digital Energy Analysis & Remedy",
+                inputPlaceholder: "Enter ID/Phone/Plate",
+                convert: "Analyze",
+                result: "Analysis Results",
+                history: "History",
+                solution: "View Solution",
+                noInput: "Please enter a valid number",
+                invalidInput: "Contains invalid characters",
+                adPlaceholder: "Calculating remedy...",
+                premiumFeature: "Join Premium to Remove Ads",
+                unlockRemedy: "Watch Ad to Unlock Remedy",
+                remedyTitle: "Suggested Remedies",
+                energyNote: "Congenital energy is your ID number; Acquired energy is your phone/plate.",
+                countUnit: "",
+                remedyFor: "Remedy Strategy:",
+                recommendedCodes: "Recommended Codes:",
+                settings: "Settings",
+                version: "Version 1.0.5 (HTML)",
+                back: "Back to Analysis",
+                stars: { '伏位': 'Stability', '延年': 'Longevity', '生氣': 'Prosperity', '天醫': 'Sky Doctor', '禍害': 'Mishap', '六煞': 'Six Harms', '絕命': 'Extinction', '五鬼': 'Five Ghosts' }
+            }
+        };
+
+        const numberTable = [
+            { name: '伏位', codes: ['11', '22', '33', '44', '66', '77', '88', '99'] },
+            { name: '延年', codes: ['19', '26', '34', '43', '62', '78', '87', '91'] },
+            { name: '生氣', codes: ['14', '28', '39', '41', '67', '76', '82', '93'] },
+            { name: '天醫', codes: ['13', '27', '31', '49', '68', '72', '86', '94'] },
+            { name: '禍害', codes: ['17', '23', '32', '46', '64', '71', '89', '98'] },
+            { name: '六煞', codes: ['16', '29', '38', '47', '61', '74', '83', '92'] },
+            { name: '絕命', codes: ['12', '21', '37', '48', '69', '73', '84', '96'] },
+            { name: '五鬼', codes: ['18', '24', '36', '42', '63', '79', '81', '97'] },
+        ];
+
+        const REMEDY_NUMBERS = {
+            '天醫': ['13', '31', '27', '72', '49', '94', '68', '86'],
+            '延年': ['19', '91', '26', '62', '34', '43', '78', '87'],
+            '生氣': ['14', '41', '67', '76', '39', '93', '28', '82'],
+            '五鬼組合': ['1491', '4134', '2862', '8278', '3943', '9319', '6726', '7687']
+        };
+
+        // --- App 狀態 ---
+        let state = {
+            lang: 'zh',
+            input: '',
+            analysis: null,
+            showRemedy: false,
+            isAdShowing: false,
+            isPremium: false,
+            activeTab: 'analysis',
+            history: []
+        };
+
+        // --- 核心邏輯 ---
+        function abcToNum(a) {
+            let str = a.toLowerCase().split("");
+            let numout = 0;
+            for (let i = 0; i < str.length; i++) {
+                let charnum = str[i].charCodeAt() - 96;
+                numout += charnum * Math.pow(26, str.length - i - 1);
+            }
+            return numout.toString().padStart(2, "0");
+        }
+
+        function processAnalysis() {
+            const val = document.getElementById('numInput')?.value || "";
+            const sanitized = val.trim().replaceAll('-', '').toUpperCase();
+            if (!sanitized) return alert(translations[state.lang].noInput);
+            if (/[^0-9|A-Z]/.test(sanitized)) return alert(translations[state.lang].invalidInput);
+
+            let currentStr = "";
+            for (let char of sanitized) {
+                if (/[A-Z]/.test(char)) currentStr += abcToNum(char);
+                else currentStr += char;
+            }
+
+            currentStr = currentStr.replaceAll('159', '1919').replaceAll('951', '9191');
+            let mid = currentStr.slice(1, currentStr.length - 1).replaceAll('5', '');
+            currentStr = currentStr[0] + mid + currentStr.slice(-1);
+
+            let pairs = [];
+            for (let i = 0; i < currentStr.length - 1; i++) {
+                let pair = currentStr.slice(i, i + 2);
+                if (pair.includes('0')) {
+                    let replacement = pair.replace('0', currentStr[i] !== '0' ? currentStr[i] : (currentStr[i+2] || currentStr[i-1]));
+                    pairs.push(replacement);
+                } else {
+                    pairs.push(pair);
+                }
+            }
+
+            const details = pairs.map(p => {
+                let found = numberTable.find(star => star.codes.includes(p));
+                return { code: p, star: found ? found.name : '未知' };
+            });
+
+            const counts = details.reduce((acc, curr) => {
+                acc[curr.star] = (acc[curr.star] || 0) + 1;
+                return acc;
+            }, {});
+
+            const remedies = [];
+            const t = translations[state.lang];
+            if (counts['五鬼']) remedies.push({ star: '五鬼', count: counts['五鬼'], text: `偵測到 ${counts['五鬼']}${t.countUnit}五鬼，建議使用 ${counts['五鬼']}${t.countUnit}「生氣+天醫+延年」組合。`, numbers: REMEDY_NUMBERS['五鬼組合'].join(', ') });
+            if (counts['絕命']) remedies.push({ star: '絕命', count: counts['絕命'], text: `偵測到 ${counts['絕命']}${t.countUnit}絕命，建議使用 ${counts['絕命']}${t.countUnit}「天醫」破解。`, numbers: REMEDY_NUMBERS['天醫'].join(', ') });
+            if (counts['六煞']) remedies.push({ star: '六煞', count: counts['六煞'], text: `偵測到 ${counts['六煞']}${t.countUnit}六煞，建議使用 ${counts['六煞']}${t.countUnit}「延年」破解。`, numbers: REMEDY_NUMBERS['延年'].join(', ') });
+            if (counts['禍害']) {
+                const overlap = new Set();
+                REMEDY_NUMBERS['生氣'].forEach(s => {
+                    [...REMEDY_NUMBERS['生氣'], ...REMEDY_NUMBERS['天醫'], ...REMEDY_NUMBERS['延年']].forEach(target => {
+                        if (s[1] === target[0]) overlap.add(s[0] + s[1] + target[1]);
+                    });
+                });
+                remedies.push({ star: '禍害', count: counts['禍害'], text: `偵測到 ${counts['禍害']}${t.countUnit}禍害，建議使用「生氣+天醫/延年」三碼重疊組合。`, numbers: Array.from(overlap).join(', ') });
+            }
+
+            state.analysis = { raw: currentStr, details, remedies };
+            state.input = sanitized;
+            state.showRemedy = false;
+            state.history = [{ input: sanitized, date: new Date().toLocaleTimeString(), ...state.analysis }, ...state.history.slice(0, 4)];
+            render();
+        }
+
+        // --- UI 渲染 ---
+        function render() {
+            const root = document.getElementById('app');
+            const t = translations[state.lang];
+
+            root.innerHTML = `
+                ${!state.isPremium ? `<div class="bg-slate-800 h-12 flex items-center justify-center text-[10px] text-slate-400 border-b border-slate-700 shrink-0 uppercase tracking-widest">Google Mobile Ads Banner</div>` : ''}
+                
+                <header class="p-4 bg-indigo-950 text-white flex justify-between items-center shadow-lg shrink-0">
+                    <div class="flex items-center gap-2">
+                        <div class="bg-amber-500 p-1.5 rounded-lg"><i data-lucide="shield-check" class="text-white"></i></div>
+                        <div>
+                            <h1 class="text-lg font-black leading-none">${t.title}</h1>
+                            <p class="text-[9px] opacity-50 mt-1 uppercase">${t.subtitle}</p>
+                        </div>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="toggleLang()" class="w-9 h-9 flex items-center justify-center bg-indigo-900 rounded-xl hover:bg-indigo-800"><i data-lucide="globe" class="w-5"></i></button>
+                        <button onclick="togglePremium()" class="w-9 h-9 flex items-center justify-center rounded-xl transition ${state.isPremium ? 'bg-amber-500 text-white shadow-lg' : 'bg-indigo-900 text-slate-400'}"><i data-lucide="award" class="w-5"></i></button>
+                    </div>
+                </header>
+
+                <main class="flex-1 overflow-y-auto p-4 space-y-5">
+                    ${renderTabContent(t)}
+                </main>
+
+                ${state.isAdShowing ? renderAdOverlay(t) : ''}
+
+                <nav class="bg-white border-t border-slate-100 flex justify-around py-3 px-6 shadow-lg shrink-0">
+                    ${['analysis', 'history', 'settings'].map(tab => `
+                        <button onclick="switchTab('${tab}')" class="flex flex-col items-center transition-all ${state.activeTab === tab ? 'text-indigo-600 font-bold' : 'text-slate-300'}">
+                            <i data-lucide="${tab === 'analysis' ? 'zap' : (tab === 'history' ? 'history' : 'settings')}" class="w-5 ${state.activeTab === tab ? 'fill-indigo-50' : ''}"></i>
+                            <span class="text-[9px] mt-1 uppercase">${tab}</span>
+                        </button>
+                    `).join('')}
+                </nav>
+
+                ${!state.isPremium ? `<div class="bg-slate-800 h-12 flex items-center justify-center text-[10px] text-slate-400 border-t border-slate-700 shrink-0 uppercase tracking-widest">Google Mobile Ads Banner</div>` : ''}
+            `;
+            lucide.createIcons();
+        }
+
+        function renderTabContent(t) {
+            if (state.activeTab === 'analysis') {
+                return `
+                    <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200">
+                        <label class="block text-xs font-bold text-slate-400 mb-2 uppercase">${t.inputPlaceholder}</label>
+                        <div class="flex gap-2">
+                            <input id="numInput" value="${state.input}" oninput="state.input = this.value" placeholder="Ex: AAX-0159" class="flex-1 bg-slate-50 border-2 border-slate-100 rounded-2xl px-4 py-3 text-lg font-mono outline-none focus:border-indigo-500">
+                            <button onclick="processAnalysis()" class="bg-indigo-600 text-white w-14 h-14 rounded-2xl flex items-center justify-center hover:bg-indigo-700 shadow-lg active:scale-95"><i data-lucide="search"></i></button>
+                        </div>
+                    </div>
+
+                    ${state.analysis ? `
+                        <div class="space-y-4">
+                            <div class="flex items-center justify-between px-1">
+                                <h2 class="text-sm font-black text-slate-800 uppercase tracking-wider">${t.result}</h2>
+                                <span class="text-xs bg-indigo-50 text-indigo-700 px-3 py-1 rounded-full font-mono font-bold">${state.analysis.raw}</span>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                ${state.analysis.details.map(item => {
+                                    const isBad = ['五鬼', '絕命', '禍害', '六煞'].includes(item.star);
+                                    return `
+                                        <div class="p-4 rounded-3xl border-2 transition-all ${isBad ? 'bg-white border-red-50' : 'bg-white border-slate-50'}">
+                                            <div class="flex justify-between items-start mb-1">
+                                                <span class="text-xl font-black font-mono ${isBad ? 'text-red-500' : 'text-slate-700'}">${item.code}</span>
+                                                <i data-lucide="${isBad ? 'zap' : 'check-circle-2'}" class="w-4 ${isBad ? 'text-red-300 fill-red-300' : 'text-emerald-400'}"></i>
+                                            </div>
+                                            <div class="text-xs font-black ${isBad ? 'text-red-600' : 'text-emerald-600'}">${t.stars[item.star]}</div>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+
+                            ${!state.showRemedy ? `
+                                <button onclick="triggerRemedy()" class="w-full bg-slate-900 text-white font-black py-5 rounded-3xl shadow-xl flex flex-col items-center justify-center gap-1 active:scale-95 transition-all">
+                                    <div class="flex items-center gap-2 text-amber-400">
+                                        ${!state.isPremium ? '<i data-lucide="lock" class="w-4"></i>' : ''}
+                                        <span class="tracking-widest">${t.unlockRemedy}</span>
+                                    </div>
+                                    <span class="text-[9px] opacity-40 font-normal italic uppercase">Unlock Professional Remedy</span>
+                                </button>
+                            ` : `
+                                <div class="bg-indigo-950 text-white p-6 rounded-3xl shadow-2xl border-b-4 border-indigo-800">
+                                    <div class="flex items-center gap-2 mb-2 text-amber-400 font-black uppercase tracking-widest"><i data-lucide="shield-check"></i> ${t.remedyTitle}</div>
+                                    <div class="mb-4 text-[10px] text-indigo-300 italic border-b border-indigo-800 pb-2">${t.energyNote}</div>
+                                    ${state.analysis.remedies.length > 0 ? `
+                                        <div class="space-y-4">
+                                            ${state.analysis.remedies.map(r => `
+                                                <div class="bg-indigo-900/50 p-4 rounded-2xl border border-indigo-800">
+                                                    <div class="text-xs font-bold text-indigo-300 mb-1 flex items-center gap-2"><i data-lucide="alert-circle" class="w-3"></i> ${t.stars[r.star]} × ${r.count}</div>
+                                                    <p class="text-sm font-medium mb-2">${r.text}</p>
+                                                    <div class="bg-black/20 p-2 rounded-xl border border-white/5">
+                                                        <p class="text-[10px] text-amber-500 font-bold uppercase tracking-tighter">${t.recommendedCodes}</p>
+                                                        <div class="max-h-32 overflow-y-auto pr-2 custom-scrollbar text-xs font-mono text-white tracking-widest leading-relaxed">${r.numbers}</div>
+                                                    </div>
+                                                </div>
+                                            `).join('')}
+                                        </div>
+                                    ` : `<div class="text-center py-4 text-emerald-400"><i data-lucide="check-circle-2" class="w-8 h-8 mx-auto mb-2"></i><p class="text-sm font-medium">此組合磁場平衡，目前無須破解。</p></div>`}
+                                </div>
+                            `}
+                        </div>
+                    ` : ''}
+                `;
+            } else if (state.activeTab === 'history') {
+                return `
+                    <h2 class="text-sm font-black text-slate-400 px-1 uppercase tracking-widest">${t.history}</h2>
+                    <div class="space-y-2">
+                        ${state.history.length > 0 ? state.history.map((h, i) => `
+                            <button onclick="loadHistory(${i})" class="w-full bg-white p-4 rounded-3xl border border-slate-100 flex justify-between items-center shadow-sm">
+                                <div class="text-left"><span class="block font-bold text-slate-700 font-mono">${h.input}</span><span class="text-[9px] text-slate-300">${h.date}</span></div>
+                                <i data-lucide="chevron-right" class="text-slate-300"></i>
+                            </button>
+                        `).join('') : `<div class="text-center py-20 opacity-20"><i data-lucide="history" class="w-12 h-12 mx-auto mb-2"></i><p class="text-sm">No records found</p></div>`}
+                    </div>
+                `;
+            } else {
+                return `
+                    <div class="space-y-6">
+                        <h2 class="text-sm font-black text-slate-400 px-1 uppercase tracking-widest">${t.settings}</h2>
+                        <div class="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
+                            <div class="p-4 flex items-center justify-between text-slate-400">
+                                <div class="flex items-center gap-3"><div class="bg-slate-50 p-2 rounded-xl"><i data-lucide="shield-check"></i></div><span class="font-bold">${t.version}</span></div>
+                            </div>
+                        </div>
+                        <div class="text-center"><p class="text-[10px] text-slate-300 uppercase font-bold tracking-widest">Developed by masahiro1025</p></div>
+                    </div>
+                `;
+            }
+        }
+
+        function renderAdOverlay(t) {
+            return `
+                <div class="fixed inset-0 bg-slate-950 z-[100] flex flex-col items-center justify-center p-8">
+                    <div class="w-full max-w-xs aspect-[9/16] bg-slate-900 rounded-3xl border border-slate-800 flex flex-col items-center justify-center relative overflow-hidden shadow-2xl">
+                        <div class="absolute top-4 left-4 bg-white/10 px-2 py-1 rounded text-[8px] text-white/50">Sponsored</div>
+                        <div class="w-20 h-20 bg-indigo-600 rounded-2xl mb-4 shadow-2xl flex items-center justify-center"><i data-lucide="shield-check" class="text-white w-10 h-10"></i></div>
+                        <p class="text-white font-black text-xl mb-1">${t.title}</p>
+                        <p class="text-[10px] text-slate-500 uppercase tracking-widest">${t.adPlaceholder}</p>
+                        <div class="w-48 h-1 bg-slate-800 rounded-full overflow-hidden mt-8">
+                            <div class="h-full bg-amber-500 animate-loading"></div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- 互動函數 ---
+        function toggleLang() { state.lang = state.lang === 'zh' ? 'en' : 'zh'; render(); }
+        function togglePremium() { state.isPremium = !state.isPremium; render(); }
+        function switchTab(tab) { state.activeTab = tab; render(); }
+        function loadHistory(idx) {
+            const h = state.history[idx];
+            state.analysis = h;
+            state.input = h.input;
+            state.showRemedy = false;
+            state.activeTab = 'analysis';
+            render();
+        }
+        function triggerRemedy() {
+            if (state.isPremium) {
+                state.showRemedy = true;
+                render();
+            } else {
+                state.isAdShowing = true;
+                render();
+                setTimeout(() => {
+                    state.isAdShowing = false;
+                    state.showRemedy = true;
+                    render();
+                }, 2500);
+            }
+        }
+
+        // 初始渲染
+        window.onload = render;
+    </script>
+</body>
+</html>
